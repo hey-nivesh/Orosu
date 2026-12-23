@@ -234,7 +234,7 @@ export const gmailApi = {
     request<{ authUrl: string }>(`/api/integrations/google/auth-url?returnTo=${encodeURIComponent(returnTo || "/resumes")}`),
 
   getGoogleStatus: () =>
-    request<{ isConnected: boolean; email?: string; scope?: string; expiresAt?: string }>(
+    request<{ isConnected: boolean; email?: string; scope?: string; expiresAt?: string; needsReconnect?: boolean }>(
       "/api/integrations/google/status"
     ),
 
@@ -246,6 +246,18 @@ export const gmailApi = {
     topSkills?: string[];
   }) =>
     request<{ subject: string; body: string }>("/api/integrations/gmail/ai-draft-body", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  sendEmail: (payload: {
+    resumeVersionId: string;
+    recipientEmail: string;
+    recipientName?: string;
+    subject: string;
+    body: string;
+  }) =>
+    request<{ messageId: string; threadId?: string; gmailWebUrl: string; message: string }>("/api/integrations/gmail/send", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

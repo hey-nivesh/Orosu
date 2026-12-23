@@ -111,10 +111,11 @@ export default function TailoredResumeDetailPage() {
   const [emailSubject, setEmailSubject] = useState("");
   const [emailBody, setEmailBody] = useState("");
   const [isDraftingAI, setIsDraftingAI] = useState(false);
-  const [isCreatingDraft, setIsCreatingDraft] = useState(false);
-  const [draftSuccess, setDraftSuccess] = useState<{ draftId: string; gmailWebUrl: string } | null>(null);
-  const [draftError, setDraftError] = useState("");
+  const [isSendingEmail, setIsSendingEmail] = useState(false);
+  const [sendSuccess, setSendSuccess] = useState<{ messageId: string; gmailWebUrl: string } | null>(null);
+  const [sendError, setSendError] = useState("");
   const [isGoogleConnected, setIsGoogleConnected] = useState<boolean | null>(null);
+  const [needsGmailReconnect, setNeedsGmailReconnect] = useState(false);
 
   /* ── Load version ────────────────────────────────────────────────────── */
   useEffect(() => {
@@ -122,8 +123,14 @@ export default function TailoredResumeDetailPage() {
 
     gmailApi
       .getGoogleStatus()
-      .then((status) => setIsGoogleConnected(status.isConnected))
-      .catch(() => setIsGoogleConnected(false));
+      .then((status) => {
+        setIsGoogleConnected(status.isConnected);
+        setNeedsGmailReconnect(Boolean(status.needsReconnect));
+      })
+      .catch(() => {
+        setIsGoogleConnected(false);
+        setNeedsGmailReconnect(false);
+      });
 
     tailorApi
       .getVersion(versionId)
@@ -533,7 +540,7 @@ export default function TailoredResumeDetailPage() {
   const handleAIDraftEmail = async () => {
     if (!version) return;
     setIsDraftingAI(true);
-    setDraftError("");
+    setSendError("");
     try {
       const candidateName = version.tailored_resume_json?.basics?.name || "Candidate";
       const company = version.target_company || "Target Company";
@@ -552,34 +559,39 @@ export default function TailoredResumeDetailPage() {
       setEmailSubject(res.subject);
       setEmailBody(res.body);
     } catch (err: any) {
-      setDraftError(err.message || "Failed to generate AI email draft.");
+      setSendError(err.message || "Failed to generate AI email draft.");
     } finally {
       setIsDraftingAI(false);
     }
   };
 
-  const handleCreateGmailDraft = async (e: React.FormEvent) => {
+  const handleSendEmail = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!version || !recipientEmail.trim() || !emailBody.trim()) return;
-    setIsCreatingDraft(true);
-    setDraftError("");
-    setDraftSuccess(null);
+    setIsSendingEmail(true);
+    setSendError("");
+    setSendSuccess(null);
     try {
-      const res = await gmailApi.createDraft({
+      const res = await gmailApi.sendEmail({
         resumeVersionId: version.id,
         recipientEmail: recipientEmail.trim(),
         recipientName: recipientName.trim() || undefined,
         subject: emailSubject.trim() || `Application for ${version.target_role || "Role"}`,
         body: emailBody.trim(),
       });
-      setDraftSuccess({
-        draftId: res.draftId,
-        gmailWebUrl: res.gmailWebUrl || "https://mail.google.com/mail/u/0/#drafts",
+      setSendSuccess({
+        messageId: res.messageId,
+        gmailWebUrl: res.gmailWebUrl || "https://mail.google.com/mail/u/0/#sent",
       });
     } catch (err: any) {
-      setDraftError(err.message || "Failed to create Gmail draft.");
+      const msg = err.message || "Failed to send email via Gmail.";
+      setSendError(msg);
+      if (/connect|expired|revoked|permission|scope|authentication/i.test(msg)) {
+        setIsGoogleConnected(false);
+        setNeedsGmailReconnect(true);
+      }
     } finally {
-      setIsCreatingDraft(false);
+      setIsSendingEmail(false);
     }
   };
 
@@ -1732,48 +1744,52 @@ export default function TailoredResumeDetailPage() {
               )}
             </div>
             <p className="text-xs text-[#666666] leading-relaxed">
-              Create a Gmail draft with your tailored PDF resume attached. You review and send it manually.
+              Send an application email directly from your Gmail account with your tailored PDF resume attached.
             </p>
 
             {!isGoogleConnected && isGoogleConnected !== null && (
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900 flex items-center justify-between gap-2">
-                <span>Connect your Google account to create drafts in your Gmail inbox.</span>
+                <span>
+                  {needsGmailReconnect
+                    ? "Your Gmail session expired or needs permission. Please reconnect your Google account."
+                    : "Connect your Google account to send emails on your behalf via Gmail."}
+                </span>
                 <button
                   type="button"
                   onClick={handleConnectGoogle}
                   className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-[11px] shrink-0 cursor-pointer"
                 >
-                  Authorize
+                  {needsGmailReconnect ? "Reconnect" : "Authorize"}
                 </button>
               </div>
             )}
 
-            {draftError && (
+            {sendError && (
               <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 text-xs font-semibold flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{draftError}</span>
+                <span>{sendError}</span>
               </div>
             )}
 
-            {draftSuccess && (
+            {sendSuccess && (
               <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs space-y-2">
                 <div className="flex items-center gap-2 font-bold text-emerald-800">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>Gmail draft created with PDF attached!</span>
+                  <span>Email sent with PDF attached!</span>
                 </div>
                 <a
-                  href={draftSuccess.gmailWebUrl}
+                  href={sendSuccess.gmailWebUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="gradient-cta text-white font-bold px-4 py-2 rounded-xl text-xs inline-flex items-center gap-1.5 mt-1"
                 >
-                  <span>Open Gmail Drafts</span>
+                  <span>Open Gmail Sent</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
             )}
 
-            <form onSubmit={handleCreateGmailDraft} className="space-y-3 pt-1">
+            <form onSubmit={handleSendEmail} className="space-y-3 pt-1">
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-[#111111] uppercase tracking-wider">
                   HR / Recruiter Email *
@@ -1841,15 +1857,15 @@ export default function TailoredResumeDetailPage() {
 
               <button
                 type="submit"
-                disabled={isCreatingDraft || !recipientEmail.trim() || !emailBody.trim()}
+                disabled={isSendingEmail || !recipientEmail.trim() || !emailBody.trim()}
                 className="w-full gradient-cta text-white font-bold py-3 px-4 rounded-2xl text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
-                {isCreatingDraft ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                <span>{isCreatingDraft ? "Creating Gmail Draft..." : "Create Gmail Draft"}</span>
+                {isSendingEmail ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                <span>{isSendingEmail ? "Sending Email..." : "Send Email"}</span>
               </button>
 
               <div className="text-[10px] text-[#888888] text-center pt-1">
-                🛡️ Safe outreach: Orosu never sends emails automatically. Review in Gmail before sending.
+                Sent directly from your connected Gmail account with your tailored PDF resume attached.
               </div>
             </form>
           </div>

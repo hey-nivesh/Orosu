@@ -6,7 +6,9 @@ import {
   handleGoogleCallback,
   getGoogleStatus,
   generateApplicationEmailBody,
+  sendGmailWithAttachment,
   createGmailDraftWithAttachment,
+  GmailIntegrationError,
 } from "../services/gmailService";
 
 const router = Router();
@@ -16,15 +18,24 @@ const router = Router();
  * Returns Google OAuth 2.0 authorization URL
  */
 router.get("/google/auth-url", requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const userId = req.user!.id;
-  const returnTo = String(req.query.returnTo || "/resumes");
-  const state = JSON.stringify({ userId, returnTo });
-  const authUrl = getGoogleOAuthUrl(state);
+  try {
+    const userId = req.user!.id;
+    const returnTo = String(req.query.returnTo || "/resumes");
+    const state = JSON.stringify({ userId, returnTo });
+    const authUrl = getGoogleOAuthUrl(state);
 
-  return res.json({
-    success: true,
-    data: { authUrl },
-  });
+    return res.json({
+      success: true,
+      data: { authUrl },
+    });
+  } catch (err: any) {
+    const statusCode = err instanceof GmailIntegrationError ? err.statusCode : 500;
+    const code = err instanceof GmailIntegrationError ? err.code : "GOOGLE_AUTH_URL_ERROR";
+    return res.status(statusCode).json({
+      success: false,
+      error: { code, message: err.message },
+    });
+  }
 });
 
 /**
@@ -114,6 +125,55 @@ router.post("/gmail/ai-draft-body", requireAuth, async (req: AuthenticatedReques
 });
 
 /**
+ * POST /api/integrations/gmail/send
+ * Sends an email directly from the user's Gmail account with the tailored PDF resume attached
+ */
+router.post("/gmail/send", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const client = req.supabaseClient!;
+    const { resumeVersionId, recipientEmail, recipientName, subject, body } = req.body;
+
+    if (!resumeVersionId || !recipientEmail || !subject || !body) {
+      return res.status(400).json({
+        success: false,
+        error: { code: "INVALID_REQUEST", message: "Missing required fields to send email." },
+      });
+    }
+
+    const result = await sendGmailWithAttachment(
+      {
+        userId,
+        resumeVersionId,
+        recipientEmail,
+        recipientName,
+        subject,
+        body,
+      },
+      client
+    );
+
+    return res.json({
+      success: true,
+      data: {
+        messageId: result.messageId,
+        threadId: result.threadId,
+        gmailWebUrl: result.gmailWebUrl,
+        message: "Email sent successfully with tailored resume attached.",
+      },
+    });
+  } catch (err: any) {
+    console.error("Send Gmail error:", err);
+    const statusCode = err instanceof GmailIntegrationError ? err.statusCode : 500;
+    const code = err instanceof GmailIntegrationError ? err.code : "SEND_EMAIL_ERROR";
+    return res.status(statusCode).json({
+      success: false,
+      error: { code, message: err.message },
+    });
+  }
+});
+
+/**
  * POST /api/integrations/gmail/draft
  * Creates a Gmail draft with the tailored PDF resume attached
  */
@@ -152,9 +212,11 @@ router.post("/gmail/draft", requireAuth, async (req: AuthenticatedRequest, res: 
     });
   } catch (err: any) {
     console.error("Create Gmail draft error:", err);
-    return res.status(500).json({
+    const statusCode = err instanceof GmailIntegrationError ? err.statusCode : 500;
+    const code = err instanceof GmailIntegrationError ? err.code : "CREATE_DRAFT_ERROR";
+    return res.status(statusCode).json({
       success: false,
-      error: { code: "CREATE_DRAFT_ERROR", message: err.message },
+      error: { code, message: err.message },
     });
   }
 });

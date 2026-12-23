@@ -66,11 +66,21 @@ export async function GET(request: Request) {
 
       if (providerToken) {
         try {
+          let refreshTokenToSave: string | null = providerRefreshToken || null;
+          if (!refreshTokenToSave) {
+            const { data: existingToken } = await supabase
+              .from("google_oauth_tokens")
+              .select("refresh_token")
+              .eq("user_id", user.id)
+              .maybeSingle();
+            refreshTokenToSave = existingToken?.refresh_token || null;
+          }
+
           await supabase.from("google_oauth_tokens").upsert(
             {
               user_id: user.id,
               access_token: providerToken,
-              refresh_token: providerRefreshToken || null,
+              refresh_token: refreshTokenToSave,
               expiry_date: Date.now() + 3500 * 1000,
               scope: "openid email profile https://www.googleapis.com/auth/gmail.compose",
               token_type: "Bearer",
