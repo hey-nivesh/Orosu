@@ -1,4 +1,5 @@
-import { ArrowDown, ArrowRight, Check, CircleCheck, FileSearch, History, Layers3, ScanSearch, ShieldCheck, Sparkles, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowRight, Check, CircleCheck, FileSearch, History, Layers3, Maximize2, Minimize2, Pause, Play, ScanSearch, ShieldCheck, Sparkles, Volume2, VolumeX, type LucideIcon } from "lucide-react";
 import logoAsset from "@/assets/orosu-logo.png.asset.json";
 import { Button } from "@/components/ui/button";
 import { ApplicationTable, HeroCareerEngine, ProfileFlow, ResumeAssembly } from "./ProductVisuals";
@@ -6,6 +7,196 @@ import { ArrowButton, Eyebrow, Reveal, SectionHeading } from "./Shared";
 
 export function Hero() {
   return <section id="top" className="hero-section"><div className="hero-glow" /><div className="page-shell hero-inner"><Reveal className="hero-copy"><Eyebrow>AI-POWERED JOB APPLICATIONS</Eyebrow><h1>Your job search<br />without the<br /><span>busywork.</span></h1><p>Orosu turns your career profile and any job description into a tailored, application-ready resume in seconds.</p><div className="hero-actions"><ArrowButton href="https://orosu-72g3.vercel.app">Build my profile</ArrowButton><Button asChild variant="soft" size="pill"><a href="#how-it-works">See how it works <ArrowDown /></a></Button></div><small className="trust-line"><CircleCheck /> One profile. Tailored for every role.</small></Reveal><Reveal className="hero-visual-wrap"><HeroCareerEngine /></Reveal></div></section>;
+}
+
+function formatVideoTime(seconds: number) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+export function ProductShowcaseSection() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [isMuted, setIsMuted] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, []);
+
+  const togglePlay = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      void video.play();
+      setIsPlaying(true);
+    } else {
+      video.pause();
+      setIsPlaying(false);
+    }
+  };
+
+  const toggleMute = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    const nextMuted = !video.muted;
+    video.muted = nextMuted;
+    setIsMuted(nextMuted);
+    if (!nextMuted && video.paused) {
+      void video.play();
+      setIsPlaying(true);
+    }
+  };
+
+  const toggleFullscreen = async () => {
+    const container = containerRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void }) | null;
+    const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    if (!container) return;
+
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (container.requestFullscreen) {
+        await container.requestFullscreen();
+      } else if (container.webkitRequestFullscreen) {
+        await container.webkitRequestFullscreen();
+      } else if (video?.webkitEnterFullscreen) {
+        video.webkitEnterFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen rejection if blocked by browser policy
+    }
+  };
+
+  const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
+    const video = videoRef.current;
+    if (!video || !duration) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    video.currentTime = ratio * duration;
+    setCurrentTime(video.currentTime);
+    setProgress(ratio * 100);
+  };
+
+  return (
+    <section id="showcase" className="section warm-section showcase-section">
+      <div className="page-shell">
+        <Reveal className="center-heading">
+          <Eyebrow>PRODUCT WALKTHROUGH</Eyebrow>
+          <SectionHeading centered>
+            Watch Orosu in <span className="gradient-text">action.</span>
+          </SectionHeading>
+          <p className="showcase-subtitle">
+            From uploading a master resume to analyzing a job description, verifying zero hallucinations, and sending directly via Gmail.
+          </p>
+        </Reveal>
+
+        <Reveal>
+          <div ref={containerRef} className={`showcase-player ${isFullscreen ? "is-fullscreen" : ""}`}>
+            <video
+              ref={videoRef}
+              src="/orosu-vc-showcase.mp4"
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="metadata"
+              onClick={togglePlay}
+              onPlay={() => setIsPlaying(true)}
+              onPause={() => setIsPlaying(false)}
+              onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+              onTimeUpdate={(e) => {
+                const v = e.currentTarget;
+                setCurrentTime(v.currentTime);
+                if (v.duration) setProgress((v.currentTime / v.duration) * 100);
+              }}
+            />
+
+            {/* Floating top-right quick controls */}
+            <div className="showcase-top-bar">
+              <button
+                type="button"
+                onClick={toggleMute}
+                className={`showcase-pill ${!isMuted ? "is-active" : ""}`}
+                aria-label={isMuted ? "Turn sound on" : "Turn sound off"}
+              >
+                {isMuted ? <VolumeX /> : <Volume2 />}
+                <span>{isMuted ? "Sound Off" : "Sound On"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                className="showcase-pill"
+                aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              >
+                {isFullscreen ? <Minimize2 /> : <Maximize2 />}
+                <span>{isFullscreen ? "Exit Fullscreen" : "Fullscreen"}</span>
+              </button>
+            </div>
+
+            {/* Bottom glassmorphic control bar */}
+            <div className="showcase-controls">
+              <button
+                type="button"
+                onClick={togglePlay}
+                className="showcase-icon-btn"
+                aria-label={isPlaying ? "Pause video" : "Play video"}
+              >
+                {isPlaying ? <Pause /> : <Play />}
+              </button>
+
+              <div
+                className="showcase-scrubber"
+                onClick={handleSeek}
+                role="slider"
+                aria-label="Video progress"
+                aria-valuemin={0}
+                aria-valuemax={Math.round(duration)}
+                aria-valuenow={Math.round(currentTime)}
+                tabIndex={0}
+              >
+                <div className="showcase-scrubber-fill" style={{ width: `${progress}%` }} />
+              </div>
+
+              <span className="showcase-time">
+                {formatVideoTime(currentTime)} / {formatVideoTime(duration)}
+              </span>
+
+              <button
+                type="button"
+                onClick={toggleMute}
+                className="showcase-icon-btn"
+                aria-label={isMuted ? "Turn sound on" : "Turn sound off"}
+                title={isMuted ? "Turn sound on" : "Turn sound off"}
+              >
+                {isMuted ? <VolumeX /> : <Volume2 />}
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                className="showcase-icon-btn"
+                aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+                title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+              >
+                {isFullscreen ? <Minimize2 /> : <Maximize2 />}
+              </button>
+            </div>
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
 }
 
 const problems = [
