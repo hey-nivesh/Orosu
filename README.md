@@ -4,6 +4,9 @@
 
 Orosu is an AI-powered job application automation platform. It allows users to structure their Master Career Profile once and tailor their application materials for each target job description.
 
+
+
+
 ## Architecture
 
 ```
